@@ -92,6 +92,47 @@ def calculate_position(
     return x, y
 
 
+_GOLDEN_RATIO_STEP = 0.3819660112501051
+
+
+def calculate_grid_positions(
+    base_size: tuple[int, int],
+    watermark_size: tuple[int, int],
+    margin_percent: float,
+) -> list[tuple[int, int]]:
+    """Calcula coordenadas (x, y) em estilo papel de parede com deslocamento progressivo por linha.
+
+    Cada linha recebe um deslocamento horizontal irracional (conjugado da razão áurea)
+    sobre o passo horizontal, garantindo que linhas diferentes não repitam o mesmo alinhamento.
+    """
+    base_w, base_h = base_size
+    wm_w, wm_h = watermark_size
+
+    margin = int(round(min(base_w, base_h) * (margin_percent / 100.0)))
+    gap_x = (wm_w // 2) + margin
+    gap_y = (wm_h // 2) + margin
+
+    step_x = max(1, wm_w + gap_x)
+    step_y = max(1, wm_h + gap_y)
+
+    usable_h = max(wm_h, base_h - 2 * margin)
+    rows = max(1, (usable_h + gap_y) // step_y)
+    grid_h = rows * wm_h + (rows - 1) * gap_y
+    start_y = max(0, (base_h - grid_h) // 2)
+
+    positions: list[tuple[int, int]] = []
+    for row in range(rows):
+        y = start_y + row * step_y
+        row_offset = int(round(((row * _GOLDEN_RATIO_STEP) % 1.0) * step_x))
+        x = ((margin + row_offset) % step_x) - step_x
+        while x < base_w:
+            if x + wm_w > 0:
+                positions.append((x, y))
+            x += step_x
+
+    return positions
+
+
 def apply_watermark_to_image(
     base_image: Image.Image,
     watermark_rgba: Image.Image,
@@ -107,12 +148,18 @@ def apply_watermark_to_image(
     resized_wm = watermark_rgba.resize(target_size, Image.Resampling.LANCZOS)
     final_wm = apply_opacity(resized_wm, config.opacity_percent)
 
-    pos_x, pos_y = calculate_position(
-        base_rgba.size, final_wm.size, config.position, config.margin_percent
-    )
-
     overlay = Image.new("RGBA", base_rgba.size, (0, 0, 0, 0))
-    overlay.paste(final_wm, (pos_x, pos_y), final_wm)
+    if config.position == WatermarkPosition.GRID:
+        for pos_x, pos_y in calculate_grid_positions(
+            base_rgba.size, final_wm.size, config.margin_percent
+        ):
+            overlay.paste(final_wm, (pos_x, pos_y), final_wm)
+    else:
+        pos_x, pos_y = calculate_position(
+            base_rgba.size, final_wm.size, config.position, config.margin_percent
+        )
+        overlay.paste(final_wm, (pos_x, pos_y), final_wm)
+
     return Image.alpha_composite(base_rgba, overlay)
 
 

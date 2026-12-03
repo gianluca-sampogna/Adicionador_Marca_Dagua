@@ -16,6 +16,7 @@ class WatermarkPosition(str, Enum):
     BOTTOM_LEFT = "Inferior Esquerdo"
     BOTTOM_CENTER = "Inferior Centro"
     BOTTOM_RIGHT = "Inferior Direito"
+    GRID = "Em grade"
 
 
 @dataclass(frozen=True)

@@ -7,6 +7,7 @@ from src.core.config import WatermarkConfig, WatermarkPosition
 from src.core.watermark import (
     apply_opacity,
     apply_watermark_to_image,
+    calculate_grid_positions,
     calculate_position,
     calculate_watermark_size,
     load_watermark,
@@ -87,3 +88,35 @@ def test_config_validation_rejects_out_of_range_values() -> None:
         WatermarkConfig(margin_percent=-1.0)
     with pytest.raises(ValueError):
         WatermarkConfig(jpeg_quality=0)
+
+
+def test_calculate_grid_positions_staggers_each_row_uniquely() -> None:
+    positions = calculate_grid_positions((1000, 1000), (150, 100), margin_percent=3.0)
+    rows_by_y: dict[int, list[int]] = {}
+    for x, y in positions:
+        rows_by_y.setdefault(y, []).append(x)
+
+    assert len(rows_by_y) >= 4
+    # Cada linha deve ter disposição horizontal distinta das demais
+    row_layouts = [tuple(xs) for xs in rows_by_y.values()]
+    assert len(set(row_layouts)) == len(row_layouts)
+
+
+def test_apply_watermark_grid_repeats_across_image_including_edge_clips() -> None:
+    base = _create_solid_image((400, 400), (0, 0, 0), mode="RGB")
+    wm = _create_solid_image((80, 80), (255, 255, 255, 255), mode="RGBA")
+    config = WatermarkConfig(
+        position=WatermarkPosition.GRID,
+        scale_percent=20.0,
+        opacity_percent=100.0,
+        margin_percent=3.0,
+    )
+
+    result = apply_watermark_to_image(base, wm, config)
+    expected_positions = calculate_grid_positions((400, 400), (80, 80), margin_percent=3.0)
+    assert len(expected_positions) > 1
+    for x, y in expected_positions:
+        # Pega um ponto garantidamente visível dentro dos limites da imagem
+        sample_x = max(0, min(399, x + 40))
+        if x <= sample_x < x + 80:
+            assert result.getpixel((sample_x, y + 40))[:3] == (255, 255, 255)
